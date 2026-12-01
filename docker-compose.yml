@@ -1,0 +1,65 @@
+services:
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: secretpass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend1:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: guess-game-backend:1.0
+    restart: unless-stopped
+    environment:
+      FLASK_DB_TYPE: postgres
+      FLASK_DB_NAME: postgres
+      FLASK_DB_USER: postgres
+      FLASK_DB_PASSWORD: secretpass
+      FLASK_DB_HOST: db
+      FLASK_DB_PORT: 5432
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend2:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: guess-game-backend:1.0
+    restart: unless-stopped
+    environment:
+      FLASK_DB_TYPE: postgres
+      FLASK_DB_NAME: postgres
+      FLASK_DB_USER: postgres
+      FLASK_DB_PASSWORD: secretpass
+      FLASK_DB_HOST: db
+      FLASK_DB_PORT: 5432
+    depends_on:
+      db:
+        condition: service_healthy
+
+  nginx:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: guess-game-frontend:1.0
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend1
+      - backend2
+
+volumes:
+  postgres_data:
