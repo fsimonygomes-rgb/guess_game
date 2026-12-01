@@ -1,5 +1,5 @@
-services:
 
+services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -58,8 +58,10 @@ services:
     ports:
       - "80:80"
     depends_on:
-      - backend1
-      - backend2
+      backend1:
+        condition: service_healthy
+      backend2:
+        condition: service_healthy
 
 volumes:
   postgres_data:
