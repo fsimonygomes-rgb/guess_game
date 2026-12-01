@@ -1,4 +1,5 @@
-# # Jogo de Adivinhação com Flask — Docker Compose
+
+# Jogo de Adivinhação com Flask — Docker Compose
 
 ## 1. Visão geral
 
@@ -6,7 +7,7 @@ Este projeto consiste em um jogo de adivinhação desenvolvido com Flask no back
 
 A infraestrutura foi containerizada utilizando Docker Compose, com PostgreSQL para persistência dos dados e NGINX como proxy reverso e balanceador de carga.
 
-A solução permite executar os componentes de forma integrada, com possibilidade de escalar as instâncias do backend e atualizar as versões das imagens.
+A solução permite executar os componentes de forma integrada, com duas instâncias do backend, persistência dos dados e controle das versões das imagens.
 
 ## 2. Arquitetura da solução
 
@@ -66,7 +67,8 @@ guess_game/
 ### Clonar o repositório
 
 ```bash
-git clone https://github.com/fams/guess_game.git
+git clone https://github.com/fsimonygomes-rgb/guess_game.git
+
 cd guess_game
 ```
 
@@ -109,6 +111,8 @@ Foram configuradas duas instâncias do backend:
 
 Ambas utilizam a mesma imagem e compartilham o acesso ao banco PostgreSQL.
 
+Cada instância possui um healthcheck que verifica a disponibilidade da rota `/health`.
+
 ### Frontend
 
 O frontend utiliza Node.js 18 para construir a aplicação React.
@@ -146,6 +150,7 @@ Para testar a persistência:
 
 ```bash
 docker compose down
+
 docker compose up -d
 ```
 
@@ -153,26 +158,35 @@ O volume do PostgreSQL é preservado nesse processo.
 
 **Atenção:** não utilizar `docker compose down -v` caso queira manter os dados, pois essa opção remove os volumes.
 
-## 8. Atualização das imagens
+## 8. Atualização das imagens e versões
 
-As imagens possuem versões definidas no arquivo `docker-compose.yml`.
+As versões dos componentes são definidas em seus respectivos arquivos de configuração.
 
-Exemplo:
+| Componente | Arquivo | Imagem ou versão |
+|---|---|---|
+| Backend | Dockerfile.backend | Python 3.12-slim |
+| Frontend - build | frontend/Dockerfile | Node 18-alpine |
+| Frontend - servidor | frontend/Dockerfile | NGINX 1.27-alpine |
+| Banco de dados | docker-compose.yml | PostgreSQL 16-alpine |
 
-```yaml
-image: guess-game-backend:1.0
-```
+Para atualizar uma versão, altere a imagem-base ou a tag correspondente no arquivo responsável.
 
-Para atualizar a versão, altere a identificação da imagem e reconstrua os serviços:
+Após a alteração, reconstrua e recrie os serviços:
 
 ```bash
 docker compose build
+
 docker compose up -d
 ```
 
-Essa estratégia permite controlar as versões dos componentes da aplicação.
+As imagens da aplicação também possuem identificadores próprios:
 
-## 9. Políticas de reinicialização
+- `guess-game-backend:1.0`
+- `guess-game-frontend:1.0`
+
+Essas tags permitem identificar as versões das imagens construídas para o projeto.
+
+## 9. Políticas de reinicialização e saúde dos serviços
 
 Os serviços possuem a política:
 
@@ -181,6 +195,13 @@ restart: unless-stopped
 ```
 
 Essa configuração permite que os containers sejam reiniciados automaticamente em situações de falha ou reinicialização do Docker, desde que não tenham sido parados manualmente.
+
+Também foram configurados healthchecks:
+
+- PostgreSQL: verifica a disponibilidade do banco por meio do `pg_isready`.
+- Backend 1 e Backend 2: verificam a rota `/health`.
+
+O NGINX possui dependências condicionadas à saúde dos dois backends, garantindo que aguarde sua inicialização antes de iniciar.
 
 ## 10. Testes realizados
 
@@ -191,12 +212,16 @@ Foram realizados os seguintes testes durante a implementação:
 | Construção das imagens Docker | Aprovado |
 | Inicialização dos serviços | Aprovado |
 | Healthcheck do PostgreSQL | Aprovado |
+| Healthchecks dos dois backends | Aprovado |
 | Acesso ao frontend pelo NGINX | Aprovado |
 | Criação de jogos | Aprovado |
 | Participação em jogos | Aprovado |
 | Comunicação com PostgreSQL | Aprovado |
 | Persistência após recriação dos containers | Aprovado |
-| Configuração do balanceamento NGINX | Implementada |
+| Balanceamento de carga | Aprovado |
+| Resposta da API `/api/health` | Aprovado |
+
+O balanceamento foi validado com 20 requisições simultâneas à rota de saúde da API. Os logs demonstraram 10 requisições recebidas pelo backend1 e 10 pelo backend2.
 
 A persistência foi validada removendo os containers com `docker compose down`, recriando-os e verificando que os registros dos jogos continuavam disponíveis no PostgreSQL.
 
@@ -212,6 +237,7 @@ A persistência foi validada removendo os containers com `docker compose down`, 
 
 - `/create`: cria um novo jogo e retorna um identificador.
 - `/guess/<game_id>`: recebe uma tentativa e compara com a senha armazenada.
+- `/health`: verifica a disponibilidade do backend.
 
 ### Classes importantes
 
@@ -280,7 +306,14 @@ docker compose down
 - Aprimorar o escalonamento das instâncias do backend.
 - Implementar automação de deploy.
 - Adicionar testes automatizados de integração.
+- Implementar gerenciamento seguro de secrets.
 
-## 15. Licença
+## 15. Segurança
+
+As credenciais configuradas no Docker Compose são destinadas exclusivamente ao ambiente demonstrativo da atividade.
+
+Em um ambiente de produção, recomenda-se utilizar variáveis de ambiente externas ou mecanismos próprios de gerenciamento de secrets, evitando credenciais diretamente no arquivo de configuração.
+
+## 16. Licença
 
 Este projeto está licenciado sob a MIT License, conforme o repositório original.
